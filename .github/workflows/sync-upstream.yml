@@ -29,24 +29,11 @@ jobs:
           git remote add upstream https://github.com/akiralereal/iptv.git || true
           git fetch upstream main
 
-          # 保存当前工作流内容，避免被 upstream 覆盖后丢失
-          WORKFLOW_CONTENT=$(cat .github/workflows/sync-upstream.yml)
-
-          # 强制与上游保持一致
-          git reset --hard upstream/main
-
-          # 把工作流写回去
-          mkdir -p .github/workflows
-          echo "$WORKFLOW_CONTENT" > .github/workflows/sync-upstream.yml
-
-          git add .github/workflows/sync-upstream.yml
-
-          if git diff --staged --quiet; then
-            echo "Already up to date with upstream (workflow already present)."
-            # 即使内容一样，也确保推送状态一致
-            git push origin main --force
+          # 使用 merge 同步，不需要 force push，兼容分支保护
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
           else
-            git commit -m "ci: keep sync-upstream workflow after upstream sync $(date -u +'%Y-%m-%d %H:%M UTC')"
-            git push origin main --force
-            echo "Synced from upstream and preserved workflow."
+            git merge upstream/main -m "sync: merge upstream $(date -u +'%Y-%m-%d %H:%M UTC')" --no-edit
+            git push origin main
+            echo "Synced and pushed changes from upstream."
           fi
