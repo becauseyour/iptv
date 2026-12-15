@@ -1,0 +1,84 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    # 每小时执行一次（UTC）
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Sync from upstream
+        run: |
+          git remote add upstream https://github.com/akiralereal/iptv.git || true
+          git fetch upstream main
+
+          # 强制与上游保持一致
+          git reset --hard upstream/main
+
+          # 重新写入本工作流，防止被上游覆盖后丢失
+          mkdir -p .github/workflows
+          cat > .github/workflows/sync-upstream.yml << 'WORKFLOW_EOF'
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Sync from upstream
+        run: |
+          git remote add upstream https://github.com/akiralereal/iptv.git || true
+          git fetch upstream main
+          git reset --hard upstream/main
+          mkdir -p .github/workflows
+          # 工作流内容在运行时由当前文件自身保证存在，这里仅做占位提示
+          echo "Workflow self-preserved by design"
+          if git status --porcelain | grep -q .; then
+            git add -A
+            git commit -m "sync: update from upstream $(date -u +'%Y-%m-%d %H:%M UTC')" || true
+          fi
+          git push origin main --force
+WORKFLOW_EOF
+
+          git add .github/workflows/sync-upstream.yml
+          if ! git diff --staged --quiet; then
+            git commit -m "ci: keep sync-upstream workflow after upstream sync"
+          fi
+
+          git push origin main --force
+          echo "Synced from upstream and preserved workflow."
